@@ -1,0 +1,40 @@
+name: CI & Live Check
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run unit tests (NTA check digit, numbers, dates, CSV)
+        run: |
+          node - <<'JS'
+          const assert = require("assert");
+          const cb = require("./app.js");
+          assert.strictEqual(cb.calcCorporateCheckDigit("700110005901"), 8);
+          assert.strictEqual(cb.calcCorporateCheckDigit("326405515335"), 8);
+          assert.strictEqual(cb.validateInvoiceNumber("T8700110005901").valid, true);
+          assert.strictEqual(cb.validateInvoiceNumber("Ｔ８３２６－４０５５１５３３５").valid, true);
+          assert.strictEqual(cb.validateInvoiceNumber("T1234567890123").valid, false);
+          assert.strictEqual(cb.parseNumberSafe("¥１，５００円"), 1500);
+          assert.strictEqual(cb.parseNumberSafe("－¥2,400"), -2400);
+          assert.strictEqual(cb.normalizeDate("2026年1月5日"), "2026/01/05");
+          const rows = cb.parseCsvText('\uFEFF日付,商品名,金額\r\n2026-12-01,"A, Bセット","¥1,980"');
+          assert.strictEqual(rows.length, 2);
+          assert.strictEqual(rows[1][1], "A, Bセット");
+          console.log("ALL CI UNIT TESTS PASSED");
+          JS
+      - name: Verify live GitHub Pages responds
+        run: |
+          code=$(curl -s -o /dev/null -w "%{http_code}" https://tileggi85-bit.github.io/chobobridge/)
+          echo "HTTP status: $code"
+          test "$code" -eq 200
