@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ChoboBridge｜売上CSV「freee / MF / 弥生」変換＆インボイスT番号一括検算</title>
+    <meta
+      name="description"
+      content="外部サーバー送信ゼロ・完全ローカル処理。確定申告用の売上CSVをShift-JIS/UTF-8対応で整形し、インボイス登録番号（T+13桁）のチェックデジットも一括検算できます。"
+    />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self' 'unsafe-inline' data: blob:; connect-src 'none';"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">C</span>
+          <div>
+            <h1>ChoboBridge</h1>
+            <span class="brand-sub">売上CSV仕訳変換＆インボイスT番号検算（確定申告・完全ローカル）</span>
+          </div>
+        </div>
+        <div class="pill-row">
+          <span class="pill-safe">通信遮断（CSP connect-src 'none'）</span>
+          <label class="pro-toggle">
+            <input type="checkbox" id="proDemoToggle" />
+            <span>Pro検証モード</span>
+          </label>
+        </div>
+      </div>
+    </header>
+
+    <main class="container">
+      <div class="tabs" role="tablist">
+        <button type="button" class="tab-btn active" id="tabCsv">1. 売上CSV → 会計ソフト変換</button>
+        <button type="button" class="tab-btn" id="tabInvoice">2. インボイスT番号 一括検算</button>
+      </div>
+
+      <!-- CSV Converter -->
+      <section class="panel" id="panelCsv">
+        <h2 class="section-title">売上・手数料CSVの整形＆変換 <span class="badge-free">FREE: 30行 / freee</span></h2>
+        <p class="section-desc">
+          Shift-JIS / UTF-8 の売上CSVを読み込み、日付・金額（¥・カンマ・全角数字除去）・手数料仕訳行の自動分離を行って出力します。ファイルはPCの外に一切送信されません。
+        </p>
+
+        <div class="dropzone" id="dropzone">
+          <input type="file" id="csvFileInput" accept=".csv,text/csv" />
+          <strong>CSVファイルをここにドロップ、またはクリックして選択</strong>
+          <div style="font-size: 12px; color: var(--ink-soft); margin-top: 4px">
+            BOOTH / note / BASE / Stripe / 汎用売上CSV に対応
+          </div>
+        </div>
+
+        <div class="grid-3">
+          <div class="field">
+            <label for="encodingSelect">読込文字コード</label>
+            <select id="encodingSelect">
+              <option value="utf8">UTF-8（BOMあり/なし）</option>
+              <option value="sjis">Shift-JIS（Excel/Windows）</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="targetFormat">出力形式</label>
+            <select id="targetFormat">
+              <option value="freee">freee 形式（無料）</option>
+              <option value="mf">マネーフォワード 形式（Pro）</option>
+              <option value="yayoi">弥生 仕訳形式（Pro）</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="accountSales">売上勘定科目</label>
+            <input type="text" id="accountSales" value="売上高" />
+          </div>
+        </div>
+
+        <div class="grid-3" style="margin-top: 12px">
+          <div class="field">
+            <label for="colDate">日付列</label>
+            <select id="colDate"></select>
+          </div>
+          <div class="field">
+            <label for="colAmount">売上金額列</label>
+            <select id="colAmount"></select>
+          </div>
+          <div class="field">
+            <label for="colFee">手数料列（任意・自動で経費行分離）</label>
+            <select id="colFee"></select>
+          </div>
+        </div>
+
+        <div class="grid-2" style="margin-top: 12px">
+          <div class="field">
+            <label for="colDesc">摘要・商品名列</label>
+            <select id="colDesc"></select>
+          </div>
+          <div class="field">
+            <label for="accountFee">手数料勘定科目</label>
+            <input type="text" id="accountFee" value="支払手数料" />
+          </div>
+        </div>
+
+        <div class="action-row">
+          <button type="button" class="btn btn-primary" id="exportCsvBtn">変換後CSVをダウンロード</button>
+          <button type="button" class="btn btn-secondary" id="loadSampleBtn">サンプルを再読込</button>
+        </div>
+
+        <div class="summary-strip" id="summaryStrip"></div>
+
+        <div class="table-wrap">
+          <table>
+            <thead id="previewHead"></thead>
+            <tbody id="previewBody"></tbody>
+          </table>
+        </div>
+
+        <div class="disclaimer">
+          ※ 本ツールはCSV整形・集計の補助ツールです。課税区分・勘定科目・最終的な確定申告内容は、税理士または国税庁の案内・各会計ソフトの仕様をご確認のうえご判断ください。
+        </div>
+      </section>
+
+      <!-- Invoice T-number Validator -->
+      <section class="panel panel-hidden" id="panelInvoice">
+        <h2 class="section-title">インボイス登録番号（T+13桁）チェックデジット一括検算 <span class="badge-free">FREE: 5件</span></h2>
+        <p class="section-desc">
+          国税庁公表の法人番号チェックデジット計算式（モジュラス9）を使い、請求書や取引先一覧の打ち間違い・桁落ちをオフラインで一括検出します。
+        </p>
+
+        <div class="field">
+          <label for="invoiceInput">登録番号を入力（1行に1つ、全角・ハイフン・空白は自動補正）</label>
+          <textarea id="invoiceInput" rows="5" class="mono" placeholder="T8700110005901"></textarea>
+        </div>
+
+        <div class="action-row">
+          <button type="button" class="btn btn-primary" id="checkInvoiceBtn">チェックデジットを検算</button>
+          <button type="button" class="btn btn-pro" id="exportInvoiceBtn">結果をCSV出力 (Pro)</button>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>入力値</th>
+                <th>正規化後</th>
+                <th>判定</th>
+                <th>詳細</th>
+              </tr>
+            </thead>
+            <tbody id="invoiceBody"></tbody>
+          </table>
+        </div>
+
+        <div class="disclaimer">
+          ※ チェックデジット検証は「桁数・検査用数字の整合」を確認するものであり、実際の発行事業者登録の有無を保証するものではありません。実在確認は国税庁「適格請求書発行事業者公表サイト」をご利用ください。
+        </div>
+      </section>
+
+      <!-- Plan Comparison -->
+      <section class="compare-grid" aria-label="プラン比較">
+        <div class="compare-box">
+          <h3 style="margin: 0">Free版 <span class="badge-free">無料</span></h3>
+          <div class="price">¥0 <span>/ 登録不要</span></div>
+          <ul style="margin: 0; padding-left: 18px; font-size: 12px; color: var(--ink-muted)">
+            <li>売上CSV変換プレビュー＆出力（先頭30行 / freee形式）</li>
+            <li>Shift-JIS / UTF-8 対応・手数料行の自動分離</li>
+            <li>インボイスT番号チェックデジット検算（先頭5件）</li>
+          </ul>
+        </div>
+        <div class="compare-box featured">
+          <h3 style="margin: 0">Pro買い切りパック <span class="badge-pro">PRO</span></h3>
+          <div class="price">¥1,480 <span>/ 買い切り（確定申告シーズン価格）</span></div>
+          <ul style="margin: 0; padding-left: 18px; font-size: 12px; color: var(--ink-muted)">
+            <li>行数無制限＋freee / マネーフォワード / 弥生 3形式出力</li>
+            <li>インボイスT番号の一括無制限検算＆CSV出力</li>
+            <li>オフライン単体HTMLアプリ版（永久利用・通信ゼロ）</li>
+          </ul>
+        </div>
+      </section>
+    </main>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <script src="./app.js"></script>
+  </body>
+</html>
